@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>KIT IA CASH — Soporte Matrix</title>
+    
+    <!-- Favicon -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2250%22 fill=%22%2300d9ff%22/></svg>">
+    
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+
+    <!-- Estilos del Widget Oficial de n8n -->
+    <link href="https://cdn.jsdelivr.net/npm/@n8n/chat/dist/style.css" rel="stylesheet" />
+
+    <style>
+        /* ================= 1. REGLAS OBLIGATORIAS N8N (FULLSCREEN) ================= */
+        html, body {
+            margin: 0; 
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden; /* Evita scroll doble */
+            font-family: 'Inter', sans-serif;
+            background-color: #050505; /* Fondo de seguridad */
+        }
+
+        #n8n-chat {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            z-index: 10; /* Encima del Matrix */
+        }
+
+        /* ================= 2. FONDO MATRIX ================= */
+        #matrix-bg {
+            position: fixed; 
+            top: 0; left: 0; 
+            width: 100%; height: 100%; 
+            z-index: 0; /* Al fondo */
+            opacity: 0.5; 
+            pointer-events: none; /* CLAVE: Permite clics a través del canvas */
+        }
+
+        /* ================= 3. PERSONALIZACIÓN CON VARIABLES (DOCUMENTACIÓN) ================= */
+        :root {
+            /* --- COLORES PRINCIPALES --- */
+            --chat--color--primary: #00d9ff;       /* Cian Neón */
+            --chat--color--primary-shade-50: #00b3d6;
+            --chat--color--primary--shade-100: #008cb3;
+            --chat--color--secondary: #00d9ff;     /* Usado para mensajes de usuario */
+            
+            /* --- TEMA OSCURO --- */
+            --chat--color-dark: #0a0a0a;           /* Fondos oscuros */
+            --chat--color-light: #ffffff;          /* Texto principal */
+            --chat--color-medium: #94a3b8;         /* Texto secundario */
+            --chat--color-white: #ffffff;          /* Blanco puro */
+            
+            /* --- DIMENSIONES Y BORDES --- */
+            --chat--spacing: 1rem;
+            --chat--border-radius: 0.75rem;
+            
+            /* --- CABECERA (HEADER) --- */
+            /* Fondo semitransparente oscuro con borde cian */
+            --chat--header--background: rgba(10, 10, 15, 0.9); 
+            --chat--header--color: #00d9ff;
+            --chat--header--border-bottom: 1px solid rgba(0, 217, 255, 0.3);
+            
+            /* --- MENSAJES --- */
+            /* Bot: Gris oscuro translúcido */
+            --chat--message--bot--background: rgba(30, 30, 35, 0.85);
+            --chat--message--bot--color: #ffffff;
+            --chat--message--bot--border: 1px solid rgba(255, 255, 255, 0.1);
+            
+            /* Usuario: Cian sólido */
+            --chat--message--user--background: #00d9ff;
+            --chat--message--user--color: #000000; /* Texto negro para contraste */
+            
+            /* --- ÁREA DE TEXTO (INPUT) --- */
+            /* Aquí aseguramos que NO sea blanca */
+            --chat--input--background: #111111; /* Fondo gris muy oscuro */
+            --chat--input--color: #ffffff;      /* Texto blanco */
+            
+            /* Botón de enviar */
+            --chat--toggle--background: #00d9ff;
+            --chat--toggle--color: #000000;
+        }
+
+        /* ================= 4. AJUSTES FINOS (OVERRIDES) ================= */
+        
+        /* Hacemos transparente el contenedor principal del widget para ver el Matrix */
+        .chat-layout {
+            background-color: transparent !important;
+        }
+
+        /* Estilo para la caja de texto (Input) */
+        /* Forzamos colores oscuros y bordes cian */
+        .chat-footer {
+            background-color: rgba(10, 10, 15, 0.95) !important; /* Fondo casi negro */
+            border-top: 1px solid rgba(0, 217, 255, 0.3) !important;
+            padding: 20px !important;
+        }
+
+        textarea {
+            background-color: #1a1a1a !important; /* Gris oscuro */
+            color: #ffffff !important;            /* Texto blanco */
+            border: 1px solid #333 !important;
+            border-radius: 8px !important;
+        }
+
+        textarea:focus {
+            outline: none !important;
+            border-color: #00d9ff !important;
+            box-shadow: 0 0 10px rgba(0, 217, 255, 0.2);
+        }
+
+        /* Color del botón de enviar */
+        button[class*="chat-"] svg {
+            color: #00d9ff !important;
+            fill: #00d9ff !important;
+        }
+
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #000; }
+        ::-webkit-scrollbar-thumb { background: #005566; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #00d9ff; }
+
+    </style>
+</head>
+<body>
+
+    <!-- 1. Fondo Matrix -->
+    <canvas id="matrix-bg"></canvas>
+
+    <!-- 2. Contenedor del Chat (TARGET) -->
+    <div id="n8n-chat"></div>
+
+    <!-- 3. Script de Lluvia Matrix -->
+    <script>
+        const canvas = document.getElementById('matrix-bg');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const letters = "01010101XYZABC";
+        const fontSize = 16; 
+        const columns = canvas.width / fontSize; 
+        const drops = [];
+        for (let x = 0; x < columns; x++) drops[x] = 1;
+
+        function drawMatrix() {
+            ctx.fillStyle = "rgba(5, 5, 5, 0.05)"; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = "#005566"; // Estela oscura
+            ctx.font = fontSize + "px monospace";
+
+            for (let i = 0; i < drops.length; i++) {
+                const text = letters.charAt(Math.floor(Math.random() * letters.length));
+                ctx.fillStyle = "#00d9ff"; // Texto Cian
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 50);
+    </script>
+    
+    <!-- 4. Integración Chat n8n (Módulo) -->
+    <script type="module">
+        import { createChat } from 'https://cdn.jsdelivr.net/npm/@n8n/chat/dist/chat.bundle.es.js';
+
+        createChat({
+            webhookUrl: 'https://n8n.galacticaima.com/webhook/f7add65d-af6a-4461-aaec-ddd1584fccd5/chat',
+            target: '#n8n-chat',
+            mode: 'fullscreen', // Modo Pantalla Completa
+            showWelcomeScreen: false, // Vamos directo al chat
+            initialMessages: [
+                '¡Hola! 👋 Soy tu asistente KIT IA CASH.',
+                '¿En qué puedo ayudarte hoy?'
+            ],
+            i18n: {
+                en: {
+                    title: 'KIT IA CASH',
+                    subtitle: 'Soporte Premium Galactic',
+                    footer: '', // Deja esto vacío para quitar branding
+                    getStarted: 'Iniciar',
+                    inputPlaceholder: 'Escribe tu mensaje...',
+                },
+            },
+        });
+    </script>
+</body>
+</html>
