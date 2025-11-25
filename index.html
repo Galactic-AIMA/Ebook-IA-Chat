@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#050505">
+    <meta name="description" content="Asistente virtual inteligente para KIT IA CASH">
     <title>KIT IA CASH — Soporte Matrix</title>
     
     <!-- Favicon -->
@@ -137,52 +139,140 @@
     <!-- 2. Contenedor del Chat (TARGET) -->
     <div id="n8n-chat"></div>
 
-    <!-- 3. Script de Lluvia Matrix -->
+    <!-- 3. Script: Control de Acceso + Lluvia Matrix -->
     <script>
+        // ================= CONTROL DE ACCESO (15 DÍAS) =================
+        function checkLicense() {
+            const LICENSE_DAYS = 15;
+            const STORAGE_KEY = 'kit_ia_cash_start_date';
+            
+            // Intenta obtener la fecha de inicio del almacenamiento local
+            let startDate = localStorage.getItem(STORAGE_KEY);
+            
+            if (!startDate) {
+                // Si no existe (primera vez), guardamos la fecha actual
+                startDate = new Date().toISOString();
+                localStorage.setItem(STORAGE_KEY, startDate);
+                console.log("Licencia iniciada hoy.");
+            }
+
+            const start = new Date(startDate);
+            const now = new Date();
+            const diffTime = Math.abs(now - start);
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+
+            // Si han pasado más de 15 días...
+            if (diffDays > LICENSE_DAYS) {
+                // 1. Borramos todo el contenido visual
+                document.body.innerHTML = '';
+                
+                // 2. Inyectamos pantalla de bloqueo Matrix
+                document.body.style.backgroundColor = '#000';
+                document.body.style.display = 'flex';
+                document.body.style.flexDirection = 'column';
+                document.body.style.justifyContent = 'center';
+                document.body.style.alignItems = 'center';
+                document.body.style.height = '100vh';
+                document.body.style.textAlign = 'center';
+                document.body.style.fontFamily = "'Inter', monospace";
+                
+                document.body.innerHTML = `
+                    <div style="border: 1px solid #00d9ff; padding: 40px; border-radius: 10px; box-shadow: 0 0 20px rgba(0, 217, 255, 0.2);">
+                        <h1 style="font-size: 2.5rem; margin-bottom: 20px; color: #00d9ff; text-transform: uppercase; letter-spacing: 2px;">Acceso Expirado</h1>
+                        <p style="font-size: 1.1rem; color: #fff; margin-bottom: 30px;">Tu periodo de soporte de 15 días ha finalizado.</p>
+                        <div style="font-size: 0.9rem; color: #005566;">ERROR CODE: LICENSE_TIMEOUT</div>
+                    </div>
+                `;
+                
+                // 3. Detenemos la ejecución de cualquier script posterior lanzando un error intencional
+                throw new Error("LICENCIA_EXPIRADA: El acceso ha sido denegado por límite de tiempo.");
+            }
+        }
+        
+        // Ejecutar verificación inmediatamente antes de cargar nada más
+        checkLicense();
+
+        // ================= ANIMACIÓN MATRIX =================
         const canvas = document.getElementById('matrix-bg');
         const ctx = canvas.getContext('2d');
 
+        // Optimización: Debounce para evitar recálculos excesivos en móviles
+        let resizeTimeout;
         function resizeCanvas() {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
-        }
-        window.addEventListener('resize', resizeCanvas);
-        resizeCanvas();
-
-        const letters = "01010101XYZABC";
-        const fontSize = 16; 
-        const columns = canvas.width / fontSize; 
-        const drops = [];
-        for (let x = 0; x < columns; x++) drops[x] = 1;
-
-        function drawMatrix() {
-            ctx.fillStyle = "rgba(5, 5, 5, 0.05)"; 
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            
-            ctx.fillStyle = "#005566"; // Estela oscura
-            ctx.font = fontSize + "px monospace";
-
-            for (let i = 0; i < drops.length; i++) {
-                const text = letters.charAt(Math.floor(Math.random() * letters.length));
-                ctx.fillStyle = "#00d9ff"; // Texto Cian
-                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
-
-                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
-                drops[i]++;
+            const newColumns = Math.floor(canvas.width / fontSize);
+            if (newColumns > drops.length) {
+                for (let x = drops.length; x < newColumns; x++) drops[x] = 1;
             }
         }
-        setInterval(drawMatrix, 50);
+        
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(resizeCanvas, 100);
+        });
+        
+        // Inicialización
+        const letters = "01010101XYZABC";
+        const fontSize = 16; 
+        let columns;
+        const drops = [];
+        
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        columns = Math.floor(canvas.width / fontSize);
+        for (let x = 0; x < columns; x++) drops[x] = 1;
+
+        // Optimización: requestAnimationFrame
+        let lastTime = 0;
+        const fps = 24; 
+        const interval = 1000 / fps;
+
+        function animate(timeStamp) {
+            const deltaTime = timeStamp - lastTime;
+
+            if (deltaTime > interval) {
+                lastTime = timeStamp - (deltaTime % interval);
+                
+                ctx.fillStyle = "rgba(5, 5, 5, 0.05)"; 
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                ctx.fillStyle = "#005566"; 
+                ctx.font = fontSize + "px monospace";
+
+                for (let i = 0; i < drops.length; i++) {
+                    const text = letters.charAt(Math.floor(Math.random() * letters.length));
+                    
+                    if(Math.random() > 0.95) {
+                        ctx.fillStyle = "#ffffff"; 
+                    } else {
+                        ctx.fillStyle = "#00d9ff"; 
+                    }
+                    
+                    ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+                    ctx.fillStyle = "#00d9ff";
+
+                    if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                    drops[i]++;
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+        
+        animate(0);
     </script>
     
-    <!-- 4. Integración Chat n8n (Módulo) -->
+    <!-- 4. Integración Chat n8n -->
     <script type="module">
         import { createChat } from 'https://cdn.jsdelivr.net/npm/@n8n/chat/dist/chat.bundle.es.js';
 
         createChat({
             webhookUrl: 'https://n8n.galacticaima.com/webhook/f7add65d-af6a-4461-aaec-ddd1584fccd5/chat',
             target: '#n8n-chat',
-            mode: 'fullscreen', // Modo Pantalla Completa
-            showWelcomeScreen: false, // Vamos directo al chat
+            mode: 'fullscreen',
+            showWelcomeScreen: false,
+            // Optimización: Recordar sesión del usuario
+            loadPreviousSession: true, 
             initialMessages: [
                 '¡Hola! 👋 Soy tu asistente KIT IA CASH.',
                 '¿En qué puedo ayudarte hoy?'
@@ -191,7 +281,7 @@
                 en: {
                     title: 'KIT IA CASH',
                     subtitle: 'Soporte Premium Galactic',
-                    footer: '', // Deja esto vacío para quitar branding
+                    footer: '', 
                     getStarted: 'Iniciar',
                     inputPlaceholder: 'Escribe tu mensaje...',
                 },
